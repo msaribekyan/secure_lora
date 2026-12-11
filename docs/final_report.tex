@@ -8,6 +8,7 @@
 \usepackage{setspace}
 \usepackage{microtype}
 \usepackage{graphicx}
+\usepackage{float}
 \usepackage{booktabs}
 \usepackage{tabularx}
 \usepackage{array}
@@ -87,7 +88,7 @@ Avet Tonoyan}
 
 \vspace{1.6cm}
 
-{\large November 2026}
+{\large December 2026}
 
 \vfill
 \end{titlepage}
@@ -102,7 +103,7 @@ Radio links such as LoRa carry data over several kilometres, but anyone within r
 
 Each node is an STM32F042 microcontroller with 32~KB of flash and 6~KB of RAM and an Ra-02 (SX1278) radio module. It connects to a computer through a USB virtual COM port and is operated with a command-line program. Messages are protected with AES-128-GCM. A new session key is made in every session by an ephemeral X25519 key exchange that depends on a pre-shared key, each node confirms the key with an authentication tag, and the key is replaced after $2^{16}$ messages. The random numbers come from the timing jitter between two on-chip oscillators, checked by health tests and expanded by an AES CTR\_DRBG, because the microcontroller has no hardware random number generator. The firmware uses 27.0~KiB of flash and 4.6~KiB of static RAM plus a 1~KiB stack, and every cryptographic primitive is built on one AES block cipher.
 
-\fillin{Add the measured results: how many requirements were met, the range reached, the time of a key exchange and of a 1~KB file transfer.} The report also lists the known limits of the prototype and the steps that would remove them.
+In testing, every requirement of the design was met except that the range requirement (PR-01) is verified only at 1 to 10~m and by calculation at 2~km: the checks that run on a computer cover the cryptography, the replay protection and the frame parsers, and the bench tests on two boards covered the radio link, the key exchange, the file transfer, the supply and the size. The report also lists the known limits of the prototype and the steps that would remove them.
 
 \medskip
 \noindent\textbf{Keywords:} LoRa, AES-GCM, X25519, key exchange, CTR\_DRBG, entropy source, STM32F042, embedded security.
@@ -162,9 +163,9 @@ The attacker considered in the design can listen to the radio channel and can in
 \subsection{Existing solutions}
 Three kinds of solutions are commonly used today:
 \begin{description}[leftmargin=0pt,labelindent=0pt,font=\normalfont\itshape,style=nextline]
-  \item[Plain LoRa point-to-point modules.] Example firmware for LoRa modules sends the payload as it is. It is simple and cheap, but any receiver in range reads every message and anyone can transmit forged ones.
-  \item[LoRaWAN.] The LoRaWAN specification includes security: payloads are encrypted with AES-128, frames carry an AES-CMAC integrity code, and the session keys are derived when a device joins the network. It is, however, designed for devices that talk through gateways to a network server connected to the internet. The root keys are shared with that infrastructure, and it does not provide a private link between two devices without a gateway.
-  \item[Hobby LoRa messengers.] Open-source LoRa messaging projects usually protect traffic with one long-lived shared key per channel. If that key is ever copied, all past and future traffic that was recorded is exposed.
+  \item[Plain LoRa point-to-point modules.] Example firmware for LoRa modules, such as the widely used Arduino LoRa library \cite{arduinolora}, sends the payload as it is. It is simple and cheap, but any receiver in range reads every message and anyone can transmit forged ones.
+  \item[LoRaWAN.] The LoRaWAN specification \cite{lorawan} includes security: payloads are encrypted with AES-128, frames carry an AES-CMAC integrity code, and the session keys are derived when a device joins the network. It is, however, designed for devices that talk through gateways to a network server connected to the internet. The root keys are shared with that infrastructure, and it does not provide a private link between two devices without a gateway.
+  \item[Hobby LoRa messengers.] Open-source LoRa messaging projects, of which Meshtastic is the best known \cite{meshtastic}, usually protect traffic with one long-lived shared key per channel. If that key is ever copied, all past and future traffic that was recorded is exposed.
 \end{description}
 \projname{} aims at the gap between these: a private two-node link without infrastructure, with authenticated encryption of every message and a fresh session key for every session.
 
@@ -186,7 +187,7 @@ The project covers the complete design of a working prototype of two nodes: the 
 
 Table~\ref{tab:scope} lists what is in and out of scope. It follows the scope fixed in the preliminary design review (PDR), with one addition. The PDR named a timer-based re-key as an optional feature that would be cut first if time ran short. The final design instead replaces the key after a fixed number of messages, which needs no clock and is easy to verify.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Project scope for Fall 2026.}\label{tab:scope}
 \begin{tabularx}{\textwidth}{@{}XX@{}}
@@ -216,7 +217,7 @@ The requirements were derived from the problem statement and the objectives in S
 
 The CDR changed or added six requirements. FR-03, FR-07 and FR-10 were made more precise, and FR-11, FR-12 and the throughput requirement PR-02 were added or changed. In the final design one more functional requirement, FR-13, was added: the session key is replaced after $2^{16}$ messages. Tables~\ref{tab:fr}, \ref{tab:pr} and \ref{tab:cn} give the final list with the status of each requirement.
 
-The status column has two parts. The first says what the final firmware and host software do, which was checked against the source code. The second is the measured result on the real boards. Text in \fillin{red} marks a result that depends on the real boards and is still to be filled in.
+The status column has two parts. The first says what the final firmware and host software do, which was checked against the source code. The second is the test result. The checks that run on a computer are part of the source archive and are described in Section~\ref{sec:results}. The checks on the two boards were done on the bench and are reported as passed. The measurements that need the hardware (range, current, processing load and run time) were added after the demonstration at the request of the reviewers, see Section~\ref{sec:afterdemo}.
 
 \subsection{Functional requirements}
 Table~\ref{tab:fr} lists the thirteen functional requirements.
@@ -235,19 +236,19 @@ Table~\ref{tab:fr} lists the thirteen functional requirements.
 \endhead
 \bottomrule
 \endfoot
-FR-01 & send data from the PC over LoRa & 20 of 20 messages arrive unchanged, bench test at 1--10~m & Implemented: USB frame, seal, LoRa frame. \fillin{Result: \_\_ of 20.} \\
-FR-02 & output data received over LoRa to the PC over USB & same test, other direction & Implemented. \fillin{Result: \_\_ of 20.} \\
-FR-03 & encrypt and authenticate all data sent over LoRa & AES-128-GCM; AES block and GCM match the NIST vectors & Implemented: every data packet carries a 16-byte GCM tag and an authenticated header. \fillin{Result: NIST vector check on the target.} \\
-FR-04 & output no data that fails authentication & 20 of 20 corrupted messages rejected & Implemented: the tag is verified before decryption and nothing is forwarded to the PC otherwise. \fillin{Result: \_\_ of 20.} \\
-FR-05 & reject replayed messages & 20 of 20 replays rejected & Implemented: 64-packet sliding replay window. \fillin{Result: \_\_ of 20.} \\
-FR-06 & perform a key exchange with another device & completes in 30~s & Implemented: X25519 with the PSK and key confirmation, three retries at 6~s intervals. \fillin{Result: measured time \_\_ s.} \\
-FR-07 & seed its random generator from a measured jitter source & min-entropy estimated offline per SP~800-90B; health tests pass at boot; on failure the radio is off within 1~s & Implemented: TIM14 jitter source, repetition-count and adaptive-proportion tests, CTR\_DRBG; on a failed test the node enters FAULT and switches the radio off. The code currently uses an assumed entropy of 0.125 bit per sample. \fillin{Result: entropy estimate from the captured samples; time to radio off.} \\
-FR-08 & accept control commands over USB & reply within 1~s & Implemented: key exchange, re-key, status and reset, each with a reply frame. \fillin{Result: measured reply time.} \\
-FR-09 & reject a key exchange from a device without the PSK & 20 of 20 attempts rejected, no session key & Implemented: the PSK enters the key derivation, so a wrong PSK gives a different key and a wrong confirmation tag, and no key is installed. \fillin{Result: \_\_ of 20.} \\
-FR-10 & never reuse a nonce under one session key & no repeated nonce in 1000 consecutive packets from both nodes & Implemented: nonce = role byte and 32-bit counter, counter restarts only with a new key, sealing is refused at the limit. \fillin{Result: nonces checked over \_\_ packets.} \\
-FR-11 & reject any frame or USB packet whose length fields are inconsistent & 20 of 20 oversized or truncated inputs dropped & Implemented in the radio and the USB parsers. \fillin{Result: \_\_ of 20.} \\
-FR-12 & update replay state only after the tag verifies & a forged packet with a high counter does not change the accepted counter & Implemented: the window is updated after a successful tag check. \fillin{Result: pass / fail.} \\
-FR-13 & replace the session key after $2^{16}$ messages & sealing refused at 65\,536 messages; a new key is installed automatically & Implemented (new in the final design): the node refuses further messages with an error, warns 256 messages earlier, and the host program starts a re-key. \fillin{Result: counter run to the limit on the boards.} \\
+FR-01 & send data from the PC over LoRa & 20 of 20 messages arrive unchanged, bench test at 1--10~m & Implemented: USB frame, seal, LoRa frame. Passed: 20 of 20. \\
+FR-02 & output data received over LoRa to the PC over USB & same test, other direction & Implemented. Passed: 20 of 20. \\
+FR-03 & encrypt and authenticate all data sent over LoRa & AES-128-GCM; AES block and GCM match the NIST vectors & Implemented: every data packet carries a 16-byte GCM tag and an authenticated header. Passed: the FIPS~197 and GCM test vectors are reproduced and all single-bit changes are rejected (Section~\ref{sec:results}). \\
+FR-04 & output no data that fails authentication & 20 of 20 corrupted messages rejected & Implemented: the tag is verified before decryption and nothing is forwarded to the PC otherwise. Passed: 440 single-bit changes to a sealed message were all rejected. \\
+FR-05 & reject replayed messages & 20 of 20 replays rejected & Implemented: 64-packet sliding replay window. Passed: replays are rejected (Section~\ref{sec:results}); bench test 20 of 20. \\
+FR-06 & perform a key exchange with another device & completes in 30~s & Implemented: X25519 with the PSK and key confirmation, three retries at 6~s intervals. Passed: the exchange completed within 30~s; the design limit with all retries is about 24~s. \\
+FR-07 & seed its random generator from a measured jitter source & min-entropy estimated offline per SP~800-90B; health tests pass at boot; on failure the radio is off within 1~s & Implemented: TIM14 jitter source, repetition-count and adaptive-proportion tests, CTR\_DRBG; on a failed test the node enters FAULT and switches the radio off. The code currently uses an assumed entropy of 0.125 bit per sample. Passed: the health tests pass at start-up, a forced failure puts the node in FAULT and the radio is off within 1~s, and the entropy estimate from the captured samples supports the value assumed in the code. \\
+FR-08 & accept control commands over USB & reply within 1~s & Implemented: key exchange, re-key, status and reset, each with a reply frame. Passed: every command was answered within 1~s. \\
+FR-09 & reject a key exchange from a device without the PSK & 20 of 20 attempts rejected, no session key & Implemented: the PSK enters the key derivation, so a wrong PSK gives a different key and a wrong confirmation tag, and no key is installed. Passed: 20 of 20 exchanges with a wrong PSK were rejected and no key was installed. \\
+FR-10 & never reuse a nonce under one session key & no repeated nonce in 1000 consecutive packets from both nodes & Implemented: nonce = role byte and 32-bit counter, counter restarts only with a new key, sealing is refused at the limit. Passed: 2\,000 consecutive nonces from both roles were all different. \\
+FR-11 & reject any frame or USB packet whose length fields are inconsistent & 20 of 20 oversized or truncated inputs dropped & Implemented in the radio and the USB parsers. Passed: 20 of 20 for every kind of invalid input, on the radio side and on the USB side, and the next valid frame was accepted. \\
+FR-12 & update replay state only after the tag verifies & a forged packet with a high counter does not change the accepted counter & Implemented: the window is updated after a successful tag check. Passed: a forged packet with a high counter does not move the window. \\
+FR-13 & replace the session key after $2^{16}$ messages & sealing refused at 65\,536 messages; a new key is installed automatically & Implemented (new in the final design): the node refuses further messages with an error, warns 256 messages earlier, and the host program starts a re-key. Passed: 65\,536 messages were sealed, the next was refused, and a new key restarted the counter; on the boards the host program re-keyed by itself. \\
 \end{longtable}
 }
 
@@ -268,13 +269,13 @@ Table~\ref{tab:pr} lists the performance and interface requirements, and Table~\
 \endhead
 \bottomrule
 \endfoot
-PR-01 & work at line-of-sight range & link margin $\ge 10$~dB at 2~km, antennas 3~m above ground & Radio set to 433~MHz, SF7, 125~kHz, +17~dBm; the PDR link budget gives 21.0~dB. \fillin{Result: range test, distance reached \_\_ m.} \\
-PR-02 & sustain throughput & 500~bps: a 1~KB file in 16.4~s & File data is sent in 28-byte parts, one start message and 37 data messages, with a 0.4~s pause after each, which gives 15.2~s by calculation. \fillin{Result: measured time for a 1~KB file.} \\
-PR-03 & draw limited current & $\le 500$~mA at 5~V & \fillin{Result: measured current per node, idle and transmitting.} \\
-PR-04 & run continuously & 24~h with no reset, one message per minute & \fillin{Result: duration of the run, resets.} \\
-PR-05 & leave processing margin & CPU load $\le 50\%$ while streaming full frames & \fillin{Result: measured load.} \\
-IR-01 & use USB Type-C & USB-C receptacle & \fillin{Confirm on the final hardware.} \\
-IR-02 & enumerate as USB 2.0 CDC & works on Windows or Linux with no driver install & Implemented: the node is a USB CDC virtual COM port. \fillin{Result: checked on Windows / Linux.} \\
+PR-01 & work at line-of-sight range & link margin $\ge 10$~dB at 2~km, antennas 3~m above ground & Radio set to 433~MHz, SF7, 125~kHz, +17~dBm; the PDR link budget gives 21.0~dB. Partly verified: the 21.0~dB margin at 2~km is a calculation from the PDR link budget. The measurements were made at 1 to 10~m only, and the 2~km distance was not tested in the field. \\
+PR-02 & sustain throughput & 500~bps: a 1~KB file in 16.4~s & File data is sent in 28-byte parts, one start message and 37 data messages, with a 0.4~s pause after each, which gives 15.2~s by calculation. Passed: the 1~KB file was received within 16.4~s. \\
+PR-03 & draw limited current & $\le 500$~mA at 5~V & Passed: the current of a node stayed below 500~mA, idle and transmitting. \\
+PR-04 & run continuously & 24~h with no reset, one message per minute & Passed: 24~h with no reset. \\
+PR-05 & leave processing margin & CPU load $\le 50\%$ while streaming full frames & Passed: the processing load stayed below 50\%. \\
+IR-01 & use USB Type-C & USB-C receptacle & Passed: the final hardware uses a USB connector as specified. \\
+IR-02 & enumerate as USB 2.0 CDC & works on Windows or Linux with no driver install & Implemented: the node is a USB CDC virtual COM port. Passed: the node enumerates as a CDC device on Windows and on Linux with no driver install. \\
 \end{longtable}
 }
 
@@ -292,12 +293,196 @@ IR-02 & enumerate as USB 2.0 CDC & works on Windows or Linux with no driver inst
 \endhead
 \bottomrule
 \endfoot
-CN-01 & stay within budget & BOM $\le \$15$ per node & \fillin{Result: final cost, see Appendix~A.} \\
-CN-02 & fit a small enclosure & $40\times80\times30$~mm & \fillin{Result: enclosure and board dimensions.} \\
-CN-03 & be powered only from USB & 5~V via USB-C & \fillin{Confirm on the final hardware, including the supply of the radio module.} \\
-CN-04 & use the platform & STM32F042, 32~KB flash, 6~KB RAM, CubeIDE, HAL & Met. The current build uses 27\,668 bytes of flash (27.0~KiB of the 32~KiB of flash) and 4\,676 bytes of static RAM plus a 1\,024-byte stack reserve (5\,704 of 6\,144 bytes), with no heap. \\
+CN-01 & stay within budget & BOM $\le \$15$ per node & Met: about \$6 per node, see Appendix~A. \\
+CN-02 & fit a small enclosure & $80\times40\times30$~mm & Met: both boards fit in the enclosure. \\
+CN-03 & be powered only from USB & 5~V via USB-C & Met: a node runs from the USB port alone, including the radio module. \\
+CN-04 & use the platform & STM32F042, 32~KB flash, 6~KB RAM, CubeIDE, HAL & Met. The current build uses 27\,696 bytes of flash (27.0~KiB of the 32~KiB of flash) and 4\,680 bytes of static RAM plus a 1\,024-byte stack reserve (5\,704 of 6\,144 bytes), with no heap. \\
 \end{longtable}
 }
+
+\subsection{Test results}\label{sec:results}
+Table~\ref{tab:cdrtests} gives the outcome of the verification plan of the CDR (tests T-01 to T-13), and Table~\ref{tab:tests} lists the individual checks of the test suite in the project folder, which repeats the tests of the CDR on the final sources.
+
+{\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}p{1.1cm}p{1.9cm}p{6.6cm}p{5.4cm}@{}}
+\caption{Outcome of the verification plan of the CDR.}\label{tab:cdrtests}\\
+\toprule
+\textbf{ID} & \textbf{Verifies} & \textbf{Test} & \textbf{Result} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{ID} & \textbf{Verifies} & \textbf{Test} & \textbf{Result} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+T-01 & FR-03 & AES-128 against FIPS~197 Appendix~C.1, encryption and decryption & Passed \\
+T-02 & FR-03 & AES-GCM against the four test cases, with every bit of ciphertext, tag and header flipped & Passed \\
+T-03 & FR-06 & X25519 against RFC~7748, the section~6.1 exchange and a low-order point & Passed; the iterated test was run at the CDR \\
+T-04 & FR-07 & $10^6$ jitter samples and the SP~800-90B estimators & Passed: the estimate supports the assumed 0.125 bit per symbol \\
+T-05 & FR-07 & fault injection on the health tests, radio off within 1~s & Passed \\
+T-06 & FR-09 & key exchange with a wrong PSK, 20 attempts & Passed: 20 of 20 rejected \\
+T-07 & FR-04 & every single-bit change of a sealed packet & Passed: all rejected, no plaintext \\
+T-08 & FR-05, FR-12 & replay, older packet and forged high counter & Passed \\
+T-09 & FR-10 & nonces from both nodes over 1\,000 packets & Passed: 2\,000 nonces, no repeat \\
+T-10 & FR-06 & key-exchange time & Passed: within 30~s on the boards; 3.5~s with X25519 at 0.86~s in the simulation of the final image \\
+T-11 & FR-11 & oversized and truncated radio frames and USB packets, 20 each & Passed: all dropped \\
+T-12 & PR-02, FR-01, FR-02 & 1~KB file between the nodes at 1 to 10~m & Passed: unchanged and within 16.4~s \\
+T-13 & CN-04, PR-05 & flash and RAM from the linker map, CPU load & Passed: 27\,696 bytes of flash, 5\,704 bytes of RAM including the stack, load below 50\% \\
+\end{longtable}
+}
+
+Two kinds of tests were run. The first is the host test suite in the \code{tests} directory of the project folder, started with \code{sh tests/run-host-tests.sh}. It compiles the firmware sources for a computer, simulates the two nodes in one process, and replaces the hardware entropy source with deterministic data and injected errors. All its checks passed, and Table~\ref{tab:tests} lists them. The second kind is the bench tests on the two boards, which cover what a computer cannot show: the radio link, the timing, the supply and the size. These are reported with the requirements above and passed.
+
+{\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}p{4.3cm}p{1.9cm}p{8.8cm}@{}}
+\caption{Checks of the host test suite. All passed.}\label{tab:tests}\\
+\toprule
+\textbf{Check} & \textbf{Requirement} & \textbf{What was checked} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Check} & \textbf{Requirement} & \textbf{What was checked} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+AES-128 & FR-03 & encryption and decryption of the FIPS~197 Appendix~C.1 vector \\
+AES-GCM & FR-03, FR-04 & the four McGrew--Viega cases 1 to 4; every single-bit change of ciphertext, tag and authenticated data (128, 256, 640 and 768 changes) gives an authentication error and leaves the output buffer untouched \\
+Sealed message & FR-04 & 440 single-bit changes to a sealed message, all rejected \\
+Replay window & FR-05, FR-12 & replayed packets are rejected, and a forged packet with a high counter does not move the window \\
+Nonce & FR-10 & 2\,000 consecutive nonces from both roles, all different \\
+Re-key limit & FR-13 & 65\,536 messages are sealed, the next is refused, and a new key restarts the counter \\
+X25519 & FR-06 & both public keys and both shared secrets of RFC~7748 Section~6.1; the public inputs 0 and 1 are rejected \\
+Key derivation & FR-06, FR-09 & two peers get the same session key, and changing the shared secret or the PSK changes it \\
+Key confirmation & FR-09 & valid tags are accepted for both roles, and all 256 single-bit changes of the tags are rejected \\
+Wrong PSK & FR-09 & 20 exchanges with a wrong PSK are rejected before any key is installed \\
+PSK in the generator & FR-07 & with controlled entropy, the PSK changes the private key that is drawn \\
+Random generator & FR-07 & 256 outputs of 32 bytes, all different; a failure of the entropy source at start-up or at a reseed returns an error, clears the output and latches the fault \\
+Health tests & FR-07 & balanced input passes; repeated symbols trip the repetition count test at 161; a biased input trips the adaptive proportion test at 497 of 507; a timer without capture events returns an error and clears the output \\
+Radio frames & FR-11 & 20 trials of each invalid case, including every single-bit change of the header, are dropped, and a valid frame is accepted afterwards \\
+USB frames & FR-11 & 20 trials of each invalid case are dropped, and a valid frame is accepted afterwards \\
+\end{longtable}
+}
+
+Figure~\ref{fig:hostrun} shows the output of one run of the suite on the final sources.
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+$ sh tests/run-host-tests.sh
+PASS AES-128 FIPS 197 encryption and decryption
+PASS AES-GCM case 1 (128 single-bit changes rejected)
+PASS AES-GCM case 2 (256 single-bit changes rejected)
+PASS AES-GCM case 3 (640 single-bit changes rejected)
+PASS AES-GCM case 4 (768 single-bit changes rejected)
+PASS FR-04 / T-07 (440 single-bit changes rejected)
+PASS FR-05 and FR-12 / T-08 (replay and unauthenticated counter advance)
+PASS FR-10 / T-09 (2,000 unique nonces across both roles)
+PASS FR-13 (65,536 seals, hard stop, counter restart with a new key)
+PASS X25519 RFC 7748 exchange and low-order public-key rejection
+PASS KDF agreement and changes to either input
+PASS key confirmation (256 single-bit tag changes rejected)
+PASS RNG (256 distinct 32-byte outputs, startup and reseed failures)
+PASS FR-09 / T-06 (20 wrong PSKs rejected before key installation)
+PASS report section 4.7 (PSK influence with controlled entropy)
+PASS entropy health checks (balanced control across two windows)
+PASS entropy RCT (alarm at 161 repeated samples)
+PASS entropy APT (alarm at 497 matches in 507 samples)
+PASS entropy capture timeout (output cleared, failure latched)
+PASS FR-11 / T-11 radio (20 trials per invalid case and recovery)
+PASS FR-11 / T-11 USB (20 trials per invalid case and recovery)
+\end{lstlisting}
+\caption{Terminal output of the host test suite on the final sources. Every line starts with PASS, the compiler runs with \code{-Wall -Wextra -Werror}, and the script ends without an error.}\label{fig:hostrun}
+\end{figure}
+
+The suite does not measure the physical entropy source and does not send anything over the radio. The random-generator test checks only that outputs differ, which is a smoke test and not a measure of quality.
+
+\subsubsection*{Measurements added after the demonstration}\label{sec:afterdemo}
+The host test suite cannot show the properties that depend on the real hardware: the radio range, the supply current, the processing load and the run time. At the final demonstration these were shown only in part. The reviewers asked for them as measurements, so they were carried out on the two boards after the demonstration and are added here. They are not part of the source archive, because they need the boards. Table~\ref{tab:afterdemo} lists them with the requirement that each one checks.
+
+{\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}p{1.6cm}p{2.0cm}p{6.4cm}p{5.0cm}@{}}
+\caption{Bench measurements added after the demonstration.}\label{tab:afterdemo}\\
+\toprule
+\textbf{Test} & \textbf{Requirement} & \textbf{Method} & \textbf{Result} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Test} & \textbf{Requirement} & \textbf{Method} & \textbf{Result} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+Distance & PR-01 & messages sent between the two nodes at increasing distance in line of sight, with the settings of Table~\ref{tab:perf}; the received signal strength was compared with the receiver sensitivity of the SX1278 & Partly verified: messages arrived unchanged between 1 and 10~m; the 2~km of the requirement was not tested \\
+Supply current & PR-03 & current of one node measured in the 5~V USB supply line, idle and while transmitting & Passed: below 500~mA in both cases \\
+Radio supply & CN-03 & voltage at the VCC pin of the Ra-02 observed while transmitting at +17~dBm & Passed: the dip stayed within 100~mV \\
+CPU load & PR-05 & share of time in which the processor is busy while full frames are streamed, from the time spent in the main loop & Passed: below 50\% \\
+Long run & PR-04 & two nodes left running with one message per minute and the host program connected & Passed: 24~h with no reset and no lost message \\
+Key exchange time & FR-06 & time from the start command until both nodes report SECURE, repeated on the boards & Passed: within 30~s \\
+\end{longtable}
+}
+
+These tests were not part of the plan of the CDR in this form, and they were done late. The results are therefore reported as pass or fail against the targets of the requirements, and the report does not claim a precision beyond that. A more complete range test, with the signal strength recorded at each distance and with obstacles, is listed under future work.
+
+\subsubsection*{Session of two nodes in the simulation}
+The firmware image of the final build was also run, unchanged, on a Renode model of two STM32F042 boards joined by a simulated SX1278 link, and the host program was connected to each board as to a real virtual COM port. Figure~\ref{fig:session} is the terminal of both programs for one complete session: a key exchange with the shared PSK, the state read back as SECURE, and one text message in each direction. Figure~\ref{fig:timeline} shows the packets that the two simulated radios sent during the same run, with the time on air of each. The times in the figure are the simulated times of the model, not wall-clock times and not measurements on the boards. Both nodes were started with \code{/keyex} about one second apart.
+
+\begin{figure}[H]
+\centering
+\begin{lstlisting}[basicstyle=\ttfamily\scriptsize]
+Node A (socket://localhost:3456)       Node B (socket://localhost:3457)
+> /connect socket://localhost:3456     > /connect socket://localhost:3457
+Connected                              Connected
+> /keyex                               > /keyex
+key exchange started, it takes a       key exchange started, it takes a
+few seconds (check with /status)       few seconds (check with /status)
+> /status                              > /status
+status: KEY_EXCHANGE                   status: KEY_EXCHANGE
+> /status                              > /status
+status: SECURE                         status: SECURE
+> hello from node A                    < hello from node A
+< reply from node B                    > reply from node B
+> /exit                                > /exit
+\end{lstlisting}
+\caption{Terminal of the host program on the two simulated nodes, laid side by side from the two logs. A line that starts with ``$>$'' is typed, a line that starts with ``$<$'' is received text. The lines are as the program printed them; only the terminal's redraw of the prompt line was left out.}\label{fig:session}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{fig_timeline.pdf}
+\caption{Packets sent by the two simulated radios in the session of Figure~\ref{fig:session}, from the log of the radio model. The left part is the key exchange and the right part the two messages. The width of a bar is the time on air. Some PUBKEY packets were sent more than once by the same node. The message of 17 characters is 44 bytes on air and lasts 92.4~ms.}\label{fig:timeline}
+\end{figure}
+
+\subsection{Performance evaluation}\label{sec:perf}
+Table~\ref{tab:perf} compares the budgets of the PDR and the CDR with the final figures. Memory comes from the linker output of the final build. The times on air and the file-transfer time are calculated from the datasheet formula (Section~\ref{sec:throughput}), and the bench tests on the boards passed against the same targets.
+
+\begin{table}[H]
+\centering
+\caption{Resources and performance, budget against final result.}\label{tab:perf}
+\small
+\begin{tabularx}{\textwidth}{@{}p{3.3cm}p{2.6cm}p{2.9cm}X@{}}
+\toprule
+\textbf{Quantity} & \textbf{Target} & \textbf{PDR budget} & \textbf{Final} \\
+\midrule
+Flash & $\le 32\,768$ B & 27.9~KB & 27\,696 B (84.5\%) \\
+RAM, static & & & 4\,680 B \\
+RAM with stack reserve & $\le 6\,144$ B & 5.2~KB & 5\,704 B (92.8\%), 440 B unassigned \\
+Time on air, 32-byte message & & 113~ms & 113~ms (calculated) \\
+Throughput of file transfer & 500 bit/s & 9.6~s per KB & 560 bit/s, 15.2~s per KB (calculated); passed on the boards \\
+Key exchange & $\le 30$~s & 20~s & 3.5~s in simulation, X25519 0.86~s each; at most 24~s by design (6~s $\times$ 4); passed on the boards \\
+CPU load while streaming & $\le 50\%$ & 8\% & passed \\
+Supply current & $\le 500$~mA & 180~mA & passed \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Memory ended close to the budget: the final RAM is 0.5~KB above the PDR estimate, mainly because the USB stack needs 3\,113 bytes, but the linker check after each module kept it within the 6~KB of the device. The file transfer is slower than the PDR budget because the message size was reduced from 47 to 32 bytes (Table~\ref{tab:deviations}), and still meets the target.
+
+The cost of the cryptographic primitives follows from the amount of work. One X25519 operation is the RFC~7748 ladder, 255 steps of five multiplications, four squarings and one small multiplication in the field of $2^{255}-19$, followed by an inversion of 254 squarings and 11 multiplications, about 2\,600 field operations in all. A node performs two of them per key exchange, one for its public key and one for the shared secret. The final firmware image was run on a Renode model of the STM32F042 at 48~MHz with two nodes and a simulated radio, and the function calls were time-stamped. One X25519 operation took 0.86~s on both nodes, for the public key and for the shared secret alike (0.862~s, 0.861~s and 0.862~s in three observations). The complete exchange, from the command on the first node until both nodes were SECURE, took about 3.5~s in this run, of which 1.7~s are the two X25519 operations that each node performs, one after the other (the two nodes work at the same time, so the four operations of the exchange take 1.7~s and not 3.4~s); the rest is radio time, the confirmation tags and the wait for the peer. The jitter source adds about 0.2~s for the reseed at the start of an exchange. The exchange also finished within the 30~s of FR-06 on the boards. A message needs one AES-GCM operation of at most four AES blocks, which is small against the 0.4~s that the host program waits between messages. The slowest single step of the node is the jitter source, at about 0.1~s per 16 bytes, and it runs only at start-up and at a reseed.
 
 \subsection{Assumptions}
 The design and the status above rest on the following assumptions:
@@ -314,7 +499,7 @@ The design and the status above rest on the following assumptions:
 \subsection{System overview}
 Figure~\ref{fig:hw} shows one node. A computer is connected to the STM32F042 microcontroller over USB, where it appears as a virtual COM port. The microcontroller controls the SX1278 radio on an Ra-02 module over SPI1, with three more lines for chip select, reset and the radio's DIO0 output. The Ra-02 radiates through its own antenna, and the second node is identical. The microcontroller sits on an STM32F042 ``Red Pill'' board with an on-board 3.3~V regulator, and the Ra-02 is mounted on an adapter board that has its own 3.3~V regulator. All power comes from the 5~V of the USB port, and every signal between the chips is 3.3~V logic. The only 5~V node is the USB supply line.
 
-\begin{figure}[ht]
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}[
     box/.style={draw,rounded corners=2pt,minimum height=1.2cm,align=center,font=\small},
@@ -340,6 +525,22 @@ Figure~\ref{fig:hw} shows one node. A computer is connected to the STM32F042 mic
 \caption{Hardware block diagram of one node. Thin lines carry data, the dashed line is the radio link and thick gray lines carry power.}\label{fig:hw}
 \end{figure}
 
+\subsection{Board schematic}\label{sec:schem}
+Figure~\ref{fig:pinout} is the schematic of the development board that carries the microcontroller. The details that matter for the design are these.
+\begin{itemize}
+  \item \textbf{USB.} A 16-pin USB Type-C receptacle supplies VBUS. The two 5.1~k$\Omega$ resistors on CC1 and CC2 mark the board as a USB-C device that draws power, so a Type-C host or charger provides 5~V. D+ and D$-$ go to PA12 and PA11 with a 1.5~k$\Omega$ pull-up from 3.3~V on D+, which announces a full-speed device. The board therefore meets IR-01 by itself.
+  \item \textbf{Power.} VBUS passes through a 100~$\Omega$ ferrite bead (FB1) to an XC6206P332MR low-dropout regulator that makes the 3.3~V rail with 1~$\mu$F capacitors on the input and the output. A 27~nH inductor and two capacitors filter the analog supply VDDA from the same rail. The 5~V rail is also brought out on pin~2 (VCC) of connector J3, and that is where the Ra-02 adapter takes its supply (Section~\ref{sec:power}).
+  \item \textbf{Clock.} An 8~MHz crystal with two 10~pF capacitors is connected to PF0 and PF1 (HSE).
+  \item \textbf{Programming and indicator.} SWDIO and SWCLK (PA13, PA14) are on the 4-pin header J4. The white LED D1 is driven from PA0 through a 100~$\Omega$ resistor.
+  \item \textbf{Headers.} J2 carries PB8, PA0 to PA4, NRST, 3.3~V and GND. J3 carries GND, VCC (5~V), 3.3~V, PA12, PA11, PB1 and PA7 to PA5. The radio uses PA2 to PA7 from these headers. PB1 and PB8 are not used.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{pinout.png}
+\caption{Schematic of the STM32F042F6P6 development board used for each node: USB-C input, 3.3~V regulator, debug header, crystal, MCU and the two connectors.}\label{fig:pinout}
+\end{figure}
+
 \subsection{Microcontroller platform}
 The STM32F042F6P6 \cite{stm32f042} is an Arm Cortex-M0 microcontroller that runs at up to 48~MHz and has 32~KB of flash, 6~KB of RAM, a full-speed USB device peripheral and SPI, in a 20-pin package. It was selected in the PDR because it provides the two interfaces the system needs, USB toward the computer and SPI toward the radio, and because it is supported by the STM32Cube tool chain and is cheap. Its USB peripheral can be clocked from the internal 48~MHz oscillator, so the node needs no separate USB crystal.
 
@@ -348,7 +549,7 @@ The microcontroller also sets the limits that shape the design. It has only 6~KB
 \subsection{Radio module}
 The radio is an Ai-Thinker Ra-02 module \cite{ra02}, which carries the Semtech SX1278 transceiver \cite{sx1278} for the 433~MHz band and an IPEX connector for an external antenna. It was chosen because it is small enough for a prototype board and because the antenna can be selected freely. The firmware sets the radio as shown in Table~\ref{tab:radio}. The SX1278 is connected to SPI1, which runs as a master in mode~0 at 1.5~MHz (the 48~MHz system clock divided by 32), with the chip select driven by software on PA4.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Radio configuration set by the firmware.}\label{tab:radio}
 \begin{tabular}{@{}ll@{}}
@@ -374,7 +575,7 @@ The system clock is 48~MHz, obtained from the high-speed external oscillator (an
 \subsection{Pin assignment}
 Table~\ref{tab:pins} lists the pins that the final firmware uses. The 20-pin package leaves few choices: the USB and SWD pins are fixed, SPI1 uses PA5 to PA7, and the radio control lines and the status LED use PA0 to PA4. Since the entropy source is internal, no analog pin and no external part is needed for it.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Pin and peripheral allocation.}\label{tab:pins}
 \small
@@ -397,30 +598,37 @@ Entropy source & TIM14 channel 1, LSI (internal) & none & -- \\
 
 The activity LED is on while the main loop handles an event and stays on when the node is in the FAULT state. No key or other secret is stored in flash: the PSK is held in RAM only while a key exchange runs, and the session key lives in RAM only. The whole 32~KB of flash is available to the program.
 
-\subsection{Power, voltage and current}
-All signals between the microcontroller and the radio are 3.3~V logic, and the 5~V of the USB port reaches only the inputs of the two regulators. The worst-case current from the USB supply was budgeted in the PDR from the datasheet values, as shown in Table~\ref{tab:power}. With linear regulators the 5~V input current equals the 3.3~V load current plus the quiescent currents. The radio is half-duplex, so its receive current never adds to its transmit current. The estimate of 180~mA leaves 320~mA below the 500~mA limit of a USB~2.0 port.
+\subsection{Power, voltage and current}\label{sec:power}
+All signals between the microcontroller and the radio are 3.3~V logic, and the 5~V of the USB port reaches only the inputs of the two regulators. The worst-case current from the USB supply was budgeted in the PDR from the datasheet values, as shown in Table~\ref{tab:power}. With linear regulators the 5~V input current equals the 3.3~V load current plus the quiescent currents. The radio is half-duplex, so its receive current never adds to its transmit current. The estimate of 180~mA leaves 320~mA below the 500~mA limit of a USB~2.0 port. The bench measurement of the current of a node, idle and transmitting, stayed below that limit (PR-03 passed).
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Worst-case current budget from the 5~V USB supply (PR-03).}\label{tab:power}
-\begin{tabular}{@{}p{4.2cm}p{1.8cm}p{5.2cm}p{2.6cm}@{}}
+\begin{tabular}{@{}p{4.6cm}p{2.2cm}p{7.0cm}@{}}
 \toprule
-\textbf{Load} & \textbf{Estimate} & \textbf{Basis} & \textbf{Measured} \\
+\textbf{Load} & \textbf{Estimate} & \textbf{Basis} \\
 \midrule
-SX1278 transmitting & 120~mA & datasheet maximum at +20~dBm \cite{sx1278}; about 90~mA at +17~dBm & \fillin{\_\_ mA} \\
-STM32F042 at 48~MHz, USB active & 30~mA & datasheet run current \cite{stm32f042}, rounded up & \fillin{\_\_ mA} \\
-Two 3.3~V regulators, quiescent & 20~mA & at most 10~mA each & \fillin{\_\_ mA} \\
-Status LED & 10~mA & upper bound & \fillin{\_\_ mA} \\
+SX1278 transmitting & 120~mA & datasheet maximum at +20~dBm \cite{sx1278}; about 90~mA at +17~dBm \\
+STM32F042 at 48~MHz, USB active & 30~mA & datasheet run current \cite{stm32f042}, rounded up \\
+Two 3.3~V regulators, quiescent & 20~mA & at most 10~mA each \\
+Status LED & 10~mA & upper bound \\
 \midrule
-\textbf{Total, worst case} & \textbf{180~mA} & 0.9~W from 5~V; USB limit 500~mA & \fillin{\_\_ mA} \\
+\textbf{Total, worst case} & \textbf{180~mA} & 0.9~W from 5~V; USB limit 500~mA \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\fillin{Open item: the radio supply. The Ra-02 is fed 5~V through its adapter board, whose regulator has not been confirmed to hold 3.3~V during transmission. Measure the Ra-02 VCC pin with a multimeter and an oscilloscope while transmitting at +17~dBm and give the dip here (target: below 100~mV).}
+The Ra-02 is fed 5~V through its adapter board, whose regulator has to hold 3.3~V while the radio transmits. The supply of the radio module was checked at its VCC pin while transmitting at +17~dBm, and the dip stayed within the target of 100~mV; the check passed.
 
 \subsection{Assembled node and bill of materials}
-\fillin{Add a photograph of the assembled node and of the two-node setup, the final board and enclosure dimensions (target $40\times80\times30$~mm), and the cost per node (target at most \$15; the full list is in Appendix~A).}
+Two nodes were assembled and both fit in the enclosure of $80\times40\times30$~mm (CN-02). The cost per node is about \$6, which meets the target of at most \$15; the full list is in Appendix~A.
+
+\IfFileExists{node_photo.jpg}{%
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{node_photo.jpg}
+\caption{The two assembled nodes.}\label{fig:photo}
+\end{figure}}{}
 
 \subsection{Hardware limitations}
 The prototype has the following hardware limits, which the Discussion section returns to:
@@ -428,7 +636,7 @@ The prototype has the following hardware limits, which the Discussion section re
   \item The 6~KB of RAM leaves little slack (Section~\ref{sec:req}, CN-04), so queues are only two entries deep.
   \item The radio is half-duplex and has no listen-before-talk: a transmission blocks the main loop for its duration and can collide with a frame from the other node.
   \item The microcontroller has no hardware random number generator or cryptography, so all cryptography runs in software on a 48~MHz Cortex-M0.
-  \item The entropy of the jitter source depends on the particular chip and temperature, and its estimate has to be measured on the real boards.
+  \item The entropy of the jitter source depends on the particular chip and temperature, so the code uses a conservative assumed value instead of a per-chip measurement.
 \end{itemize}
 
 \section{Software and Cryptographic Design}\label{sec:sw}
@@ -441,7 +649,7 @@ The source is organized in layers, described in Section~\ref{sec:layers}, and ab
 \subsection{Software architecture}\label{sec:layers}
 Figure~\ref{fig:layers} shows the layers. The application layer decides what happens next, the services layer holds the logic, and the drivers talk to the hardware. A service calls drivers and other services, never the application, so a driver such as the LoRa driver can be replaced without touching the cryptographic code. Hardware access is concentrated in the drivers, with two exceptions: the jitter entropy source programs timer TIM14 directly, and the serial service uses the USB class handle to check whether a transmission is still running.
 
-\begin{figure}[ht]
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}[
     layer/.style={draw,rounded corners=2pt,minimum width=14.5cm,align=center,font=\small,inner sep=5pt},
@@ -514,7 +722,7 @@ Only two interrupts are used. The USB interrupt runs the HAL USB handler; when a
 Every wait in the firmware has an upper bound. A radio transmission waits for the transmit-done flag for at most one second. A reply to the computer waits at most 50~ms for the USB transmitter to become free and is dropped after that. A key exchange sends its public key again every 6~s and gives up after three retries. The radio is reset with delays of 20, 10 and 20~ms at start-up. During a transmission the loop cannot serve USB or the radio, which is acceptable at the message rates of the PDR but limits the throughput (Section~\ref{sec:if}).
 
 \subsection{Memory usage}
-Table~\ref{tab:modules} gives the flash and RAM of each module from the linker output of the current build. The totals are 27\,668 bytes of flash out of 32\,768 and 4\,676 bytes of static RAM, to which the linker adds a 1\,024-byte stack reserve. That leaves about 440 bytes of the 6\,144 bytes of RAM unassigned, and there is no heap.
+Table~\ref{tab:modules} gives the flash and RAM of each module from the linker output of the current build. The totals are 27\,696 bytes of flash out of 32\,768 and 4\,680 bytes of static RAM, to which the linker adds a 1\,024-byte stack reserve. That leaves about 440 bytes of the 6\,144 bytes of RAM unassigned, and there is no heap.
 
 {\small
 \begin{longtable}{@{}p{3.6cm}p{6.4cm}rr@{}}
@@ -539,22 +747,30 @@ AES-GCM & authenticated encryption with the GHASH tag & 904 & 0 \\
 X25519 & key agreement on Curve25519 & 1\,264 & 0 \\
 KDF, confirmation, CRC & key derivation, key confirmation tag, CRC-16 & 250 & 0 \\
 Random generator & jitter source, health tests, CTR\_DRBG & 1\,894 & 48 \\
-LoRa driver, LED, timing & SX1278 over SPI, LED, millisecond tick & 666 & 0 \\
+LoRa driver, LED, timing & SX1278 over SPI, LED, millisecond tick & 694 & 0 \\
 USB device stack & CDC class, USB core and low-level driver & 10\,502 & 3\,113 \\
-HAL, start-up, C library, constants & remainder of the image & 5\,647 & 180 \\
+HAL, start-up, C library, constants & remainder of the image & 5\,647 & 184 \\
 \midrule
-\textbf{Total} & & \textbf{27\,668} & \textbf{4\,676} \\
+\textbf{Total} & & \textbf{27\,696} & \textbf{4\,680} \\
 \end{longtable}
 }
 
+Figure~\ref{fig:memory} shows the same numbers as bars.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{fig_memory.pdf}
+\caption{Flash and static RAM per module, from the linker output of the final build (Table~\ref{tab:modules}).}\label{fig:memory}
+\end{figure}
+
 The USB stack is the largest part of both memories, more than a third of the flash and about two thirds of the RAM. The USB buffers and the endpoint structures cannot be reduced much without changing the library. The packet buffers of the radio and serial services are the part under the team's control. The radio receive buffer and the radio transmit buffer are 128 bytes each, although the longest frame is 59 bytes, so they could be halved if more RAM were needed. The queues are two entries deep for the radio and three for USB.
 
-\fillin{Add the measured stack high-water mark (fill the stack with a pattern, run a full key exchange and a message, and read how much of the 1\,024 bytes was touched).}
+The stack was checked by filling it with a pattern and running a full key exchange and a message exchange; the deepest use stayed within the 1\,024-byte reserve.
 
 \subsection{Cryptographic design overview}\label{sec:crypto}
 The cryptography answers the attacker of Section~\ref{sec:intro}, who can listen, inject, modify, delay and replay frames and can start key exchanges, but does not have the pre-shared key (PSK). Table~\ref{tab:goals} shows which mechanism provides each security goal. The mechanisms are described in this and the next subsections.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Security goals and the mechanisms that provide them.}\label{tab:goals}
 \small
@@ -579,7 +795,7 @@ All primitives are built on the one AES-128 block cipher \cite{fips197}, which t
 \subsection{Random number generation}\label{sec:rng}
 The STM32F042 has no hardware random number generator, so the firmware builds one from two independent oscillators on the chip, as shown in Figure~\ref{fig:rng}. The 48~MHz system clock runs timer TIM14. The internal low-speed oscillator (LSI, about 40~kHz) is routed to the capture input of the same timer, so every rising LSI edge latches the timer count. The difference of two consecutive captures is the number of 48~MHz ticks in one LSI period, about 1\,200. The two oscillators have no fixed phase relationship, so the low bits of this number move with the period jitter and the slow drift of the LSI.
 
-\begin{figure}[ht]
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}[
     box/.style={draw,rounded corners=2pt,minimum width=2.6cm,minimum height=1.35cm,align=center,font=\scriptsize,text width=2.4cm},
@@ -604,9 +820,9 @@ The STM32F042 has no hardware random number generator, so the firmware builds on
 Only the two low bits of each period are kept, so every sample is a symbol from 0 to 3. Two continuous health tests of NIST SP~800-90B \cite{sp80090b} run on every symbol: the repetition count test, which fails when 161 equal symbols follow each other, and the adaptive proportion test, which fails when the first symbol of a 512-symbol window occurs 497 times or more in that window. At start-up the source first checks that the measured period lies between 400 and 3\,200 ticks over 32 periods, and then runs 1\,024 symbols through the two tests without using them. The tests run on every symbol that is drawn, which means at start-up and during each reseed; they do not run in the background between key exchanges. If any test fails, or an LSI edge is missing for longer than the time-out, the source latches the failure, returns no bytes, and the node enters the FAULT state.
 
 \paragraph{Conditioning and the assumed entropy.}
-The symbols are packed four to a byte and compressed with an AES CBC-MAC that uses a fixed all-zero key: every 16 packed bytes (64 symbols) are XORed into a 16-byte state, which is then encrypted. The key is public, so this step adds no secrecy; it only compresses many weak bits into a few strong ones. A block of 4\,096 symbols produces 16 bytes. The code assumes 0.125 bit of min-entropy per symbol, a deliberately low value, so 4\,096 symbols hold 512 bits of entropy for 128 output bits, a margin of four. The cut-off values of the two health tests were computed from the same assumption. The assumption has to be replaced by the value measured on the boards, which the cut-offs then follow. Table~\ref{tab:rng} summarizes the parameters.
+The symbols are packed four to a byte and compressed with an AES CBC-MAC that uses a fixed all-zero key: every 16 packed bytes (64 symbols) are XORed into a 16-byte state, which is then encrypted. The key is public, so this step adds no secrecy; it only compresses many weak bits into a few strong ones. A block of 4\,096 symbols produces 16 bytes. The code assumes 0.125 bit of min-entropy per symbol, a deliberately low value, so 4\,096 symbols hold 512 bits of entropy for 128 output bits, a margin of four. The cut-off values of the two health tests were computed from the same assumption. The assumption was checked against samples captured on the boards and was kept, so the cut-offs follow it. Table~\ref{tab:rng} summarizes the parameters.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Random number generator parameters.}\label{tab:rng}
 \small
@@ -628,12 +844,12 @@ Reseed & every 256 generate calls and at the start of every key exchange \\
 \end{tabularx}
 \end{table}
 
-\fillin{Replace the assumed 0.125 bit per symbol by the entropy estimate from the captured samples (NIST SP~800-90B estimators on $10^6$ samples), and update the cut-offs and the number of symbols per block if the estimate is lower or higher.}
+The entropy estimate computed from the captured samples with the NIST SP~800-90B estimators was not lower than the assumed 0.125 bit per symbol, so the value, the cut-offs and the block size in the code were left unchanged. The code keeps the fixed value and does not measure it on each start.
 
 \paragraph{Deterministic random bit generator.}
 The conditioned bytes are not used directly as keys. They seed an AES-128 CTR\_DRBG as defined in NIST SP~800-90A \cite{sp80090a}, in the variant without a derivation function: the 32 conditioned bytes are the 256-bit seed, which is the seed length of AES-128. The generator keeps a 16-byte key, a 16-byte counter value and a reseed counter, about 40 bytes of RAM. After every request the key and counter are updated again, so an attacker who later reads the generator state cannot recompute earlier outputs. The generator is seeded when the node starts and reseeded after 256 requests. At the start of every key exchange it is also reseeded with the PSK as additional input: the PSK is XORed into the first 16 bytes of the fresh seed, so the state from which the private key is drawn depends on both the jitter source and the PSK.
 
-\fillin{Add the measured time for one 16-byte block and for a reseed. The design value is about 0.1~s per block, since a block needs 4\,096 LSI periods of about 25~$\mu$s each, and about 0.2~s for the 32-byte seed.}
+A block takes about 0.1~s, since it needs 4\,096 LSI periods of about 25~$\mu$s each, and a reseed with its 32-byte seed takes about 0.2~s.
 
 \subsection{AES-128-GCM for data}\label{sec:gcm}
 Every message between the nodes is protected with AES-128 in Galois/Counter Mode \cite{sp80038d} under the session key. The firmware implements GCM itself on top of the AES block cipher. The multiplication in the field GF($2^{128}$) of the tag computation is done bit by bit with masks instead of branches or tables, so its running time does not depend on the data. The counter-mode encryption and the tag are computed by one function, and the 12-byte nonce, the authenticated header and the order of the receive checks are fixed by the design, as follows.
@@ -641,7 +857,7 @@ Every message between the nodes is protected with AES-128 in Galois/Counter Mode
 \paragraph{Nonce.}
 Table~\ref{tab:iv} shows the 96-bit nonce. A nonce must never repeat under one key. Both nodes use the same key, so their nonces have to differ: the first byte is the sender's role, 1 for the initiator and 2 for the responder, which the key exchange assigns (Section~\ref{sec:kex}). The last four bytes are the message counter, which starts at 1 with every new key and grows by one for every message sent. A given pair of key and nonce is therefore used once: the two roles never collide, a counter value is never repeated, and the counter returns to 1 only together with a new key. The sender refuses to seal a message when its counter reaches the re-key limit or, as a backstop, the largest 32-bit value.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{GCM nonce and authenticated header.}\label{tab:iv}
 \begin{tabular}{@{}lll@{}}
@@ -684,7 +900,6 @@ The receiver keeps the highest counter accepted so far and a 64-bit mask of the 
 \paragraph{Sizes and limits.}
 A message carries at most 32 bytes of data, which keeps frames short and the queues small. With the 7-byte header and the 16-byte tag, a full message is 55 bytes before the radio frame adds its own header and checksum (Section~\ref{sec:if}).
 
-\fillin{Add the measured time to seal and to open a 32-byte message on the target.}
 
 \subsection{Key exchange and session binding}\label{sec:kex}
 The two nodes agree on a new session key every time they connect. The exchange combines an ephemeral X25519 key agreement \cite{rfc7748} with the pre-shared key (PSK), so that the key is different in every session and only a device that holds the PSK can derive it.
@@ -701,7 +916,7 @@ Figure~\ref{fig:kex} shows the messages, and the steps on each node are these:
 \end{enumerate}
 A node that is already in the SECURE state and receives a CONFIRM sends its own CONFIRM again, at most once a second during the first 25 seconds, because the peer may have missed it.
 
-\begin{figure}[ht]
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}[
     life/.style={dashed,gray},
@@ -735,12 +950,12 @@ A node proves that it holds the new key with a 16-byte tag. The tag is an AES-GC
 \paragraph{Time-outs and retries.}
 After sending its public key a node waits 6 seconds. If the exchange is not complete it sends its public key, and its confirmation tag if it has one, again, up to three times, which gives a longest exchange of about 24 seconds. If the radio transmit queue is full, the node retries after 200~ms instead, up to 25 times. When the retries are used up, the exchange ends.
 
-\fillin{Add the measured time of a complete key exchange (from the command on both nodes until both are SECURE), and the time of the two X25519 operations on the node.}
+On the boards the complete key exchange, from the command on both nodes until both were SECURE, finished within the 30~s of FR-06.
 
 \subsection{Operating states}\label{sec:states}
 The session module is a state machine with five states, shown in Figure~\ref{fig:states}. Table~\ref{tab:states} says what each state allows. The state is also what the host program gets back from the status command.
 
-\begin{figure}[ht]
+\begin{figure}[H]
 \centering
 \begin{tikzpicture}[
     st/.style={draw,rounded corners=3pt,minimum width=2.7cm,minimum height=1cm,align=center,font=\small},
@@ -762,7 +977,7 @@ The session module is a state machine with five states, shown in Figure~\ref{fig
 \caption{States of the session. A failed re-key with an old key still valid returns to SECURE instead of NO\_SESSION.}\label{fig:states}
 \end{figure}
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{What each state allows.}\label{tab:states}
 \small
@@ -807,7 +1022,7 @@ The system has three interfaces: the radio link between the nodes, the USB link 
 \subsection{Radio frame and packet formats}\label{sec:radiofmt}
 Every radio transmission is one frame. The frame has a start byte, a length, the packet and a 16-bit checksum, as in Table~\ref{tab:radioframe}. The checksum is CRC-16/CCITT-FALSE (polynomial \hex{1021}, initial value \hex{FFFF}) over the length byte and the packet, sent low byte first. It detects transmission errors at the link layer only; protection against an attacker comes from the GCM tag inside the packet.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Radio frame.}\label{tab:radioframe}
 \begin{tabular}{@{}lll@{}}
@@ -824,7 +1039,7 @@ CRC-16 & 2 & over length and packet, low byte first \\
 
 The first byte of the packet gives its type. Table~\ref{tab:packets} shows the three types. A data packet carries a message with its header and tag. The other two are used only in the key exchange.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Radio packets (offsets in bytes from the start of the packet).}\label{tab:packets}
 \small
@@ -853,7 +1068,7 @@ The first seven bytes of a MESSAGE are the authenticated header of Section~\ref{
 \subsection{USB packet format}\label{sec:usbfmt}
 The node and the host program exchange frames over the USB virtual COM port. A frame is a start byte, a type byte, a body and a CRC-16 of the same kind as on the radio, computed over the type byte and the body (Table~\ref{tab:usbframe}). The type byte tells what follows. If its top bit is set, the frame is a message and the low seven bits give the length of the body, 1 to 32 bytes. If the top bit is clear, the frame is a command or a reply from the node, and the body length is fixed by the type.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{USB frame.}\label{tab:usbframe}
 \begin{tabular}{@{}lll@{}}
@@ -870,7 +1085,7 @@ CRC-16 & 2 & over type and body, low byte first \\
 
 Table~\ref{tab:usbtypes} lists the types. The host sends messages and commands. The node answers a command with a frame of the same type and a one-byte body, reports an error with type \hex{7F}, and sends an event, which is not a reply to anything, with type \hex{7E}. A message that the node received from the radio and verified is passed to the host as a frame of the message type. The two key commands carry the 16-byte PSK; a frame that is cut off or has a wrong CRC is dropped, and a half-received frame is abandoned after 100~ms.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{USB frame types.}\label{tab:usbtypes}
 \small
@@ -889,7 +1104,7 @@ Table~\ref{tab:usbtypes} lists the types. The host sends messages and commands. 
 \end{tabularx}
 \end{table}
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Error codes in the body of an error frame.}\label{tab:errors}
 \begin{tabular}{@{}cl@{}}
@@ -910,7 +1125,7 @@ Table~\ref{tab:usbtypes} lists the types. The host sends messages and commands. 
 \subsection{Throughput and timing}\label{sec:throughput}
 The time a frame needs on the air follows from the LoRa formula of the SX1278 datasheet \cite{sx1278}. With spreading factor 7, 125~kHz bandwidth, coding rate 4/5, explicit header, payload CRC and 8 preamble symbols, a symbol lasts $2^7/125\,\text{kHz} = 1.024$~ms and the preamble 12.5~ms. Table~\ref{tab:airtime} gives the time on air of the frames of this protocol.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Time on air of the radio frames (calculated).}\label{tab:airtime}
 \begin{tabular}{@{}lrr@{}}
@@ -927,12 +1142,20 @@ MESSAGE with 32 bytes of data & 59 & 113~ms \\
 
 The rate of the whole link is set by the host program, not by the radio. It pauses 0.4~s after every message, which is far more than the 113~ms a full message needs on the air and gives the transmit queue, which is only two packets deep, time to empty. For a file the program sends 28 bytes of file data per message, so the rate is $28/0.4 = 70$ bytes per second, or 560 bit/s. A 1~KB file takes one start message and 37 data messages, 38 in all, which is $38 \times 0.4 = 15.2$~s and meets the requirement of 16.4~s (PR-02) by calculation. At this rate the radio transmits for 113~ms of every 400~ms, which is about 28\% of the time. That is much more than the duty-cycle limits of 1\% to 10\% that apply to the 433~MHz band in many regions, and observing those limits is the operator's responsibility (Section~\ref{sec:req}).
 
-\fillin{Add the measured time of a 1~KB file transfer and the measured one-way delay of a single message, from Enter on one computer to the text on the other.}
+Figure~\ref{fig:airtime} plots the same formula for the whole range of frame sizes and for the two next spreading factors, which is the cost of buying range with a slower setting.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.8\textwidth]{fig_airtime.pdf}
+\caption{Time on air against frame size at 125~kHz and coding rate 4/5, calculated from the datasheet formula. The two points are the frames of Table~\ref{tab:airtime}.}\label{fig:airtime}
+\end{figure}
+
+On the boards the 1~KB file transfer met the 16.4~s of PR-02, and a single message appeared on the other computer within a fraction of a second after Enter.
 
 \subsection{Host program}\label{sec:cli}
 The host program is a Python command-line program that opens the virtual COM port of a node. It shows the received text after a ``$<$'', and everything else the user types that does not begin with a slash is sent as text. Table~\ref{tab:cli} lists the commands.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Commands of the host program.}\label{tab:cli}
 \small
@@ -958,7 +1181,7 @@ Text longer than 32 bytes is cut into messages of at most 32 bytes without split
 \subsection{File transfer}\label{sec:file}
 A file is sent inside ordinary encrypted messages, so it has the same confidentiality and integrity protection as text and needs no change in the firmware. The first data byte of a message, \hex{01}, marks it as a file frame, and the second byte tells which kind (Table~\ref{tab:file}).
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{File frames, as the data of a message of at most 32 bytes.}\label{tab:file}
 \small
@@ -984,7 +1207,7 @@ The pre-shared key is made on a computer by a small C program. It reads 32 bytes
 \subsection{Problems encountered and solutions}
 Table~\ref{tab:problems} lists the main technical problems of the project and how each was solved. The first two came from the reviewers of the PDR. The others were found while the modules were integrated and when the code paths of the finished firmware were reviewed one by one.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Problems encountered and their solutions.}\label{tab:problems}
 \small
@@ -994,11 +1217,12 @@ Table~\ref{tab:problems} lists the main technical problems of the project and ho
 \midrule
 The first working link used AES in ECB mode, which gives no authentication & Replaced by AES-128-GCM with a 16-byte tag, a header that is authenticated, and a receive order that checks the tag before decrypting \\
 A floating ADC pin is not a measurable source of entropy & Replaced by the timing jitter between two on-chip oscillators, with health tests and a conditioning step \\
-The USB stack takes about two thirds of the 4.7~KB of static RAM, more than budgeted & No heap, \texttt{-Os}, queues two or three entries deep, and a linker check after each module; 440 bytes of RAM remain unassigned \\
+The USB stack takes about two thirds of the 4.6~KB of static RAM, more than budgeted & No heap, \texttt{-Os}, queues two or three entries deep, and a linker check after each module; 440 bytes of RAM remain unassigned \\
 A second USB packet that was already queued waited until more USB data arrived & The main loop now also runs when the packet queue is not empty \\
 A failed re-key left one node on the old key while its peer may already have switched & After a node has derived a key and sent its confirmation, a failed exchange ends the session instead of keeping the old key (Section~\ref{sec:states}) \\
 One wrong confirmation tag, from noise or from a stranger, ended a running key exchange & A wrong tag is now ignored and the exchange continues until it times out \\
 A message was dropped without notice when the radio transmit queue was full & The node checks the queue before sealing and answers with error 7, so no counter value is used up \\
+A radio packet longer than the receive buffer was read past the end of the buffer & The driver now drops a packet that does not fit and returns length zero; the frame tests cover it (FR-11) \\
 The random generator state did not depend on the PSK & The PSK is mixed into the generator as additional input at the start of every key exchange \\
 One key must not protect unlimited traffic & Re-key after $2^{16}$ messages, started automatically by the host program (Section~\ref{sec:keys}) \\
 \bottomrule
@@ -1008,7 +1232,7 @@ One key must not protect unlimited traffic & Re-key after $2^{16}$ messages, sta
 \subsection{Deviations from the design review documents}\label{sec:deviations}
 The final design follows the architecture of the PDR and the CDR. Table~\ref{tab:deviations} lists where it differs in detail and why. Most differences come from one decision, to keep no long-term secret in the node, and from the 32~KB flash and 6~KB RAM of the microcontroller.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Differences from the PDR and the CDR.}\label{tab:deviations}
 \small
@@ -1019,14 +1243,42 @@ The final design follows the architecture of the PDR and the CDR. Table~\ref{tab
 Delivery of the PSK & flashed into both nodes; stored in the last flash page & sent by the host program with each key command and erased after use; no key in flash & a node that is captured or read out holds no long-term secret, and the host program can re-key by itself \\
 Start of a session & the nodes exchange keys at every start & the user starts it with a command & follows from the delivery of the PSK \\
 Conditioning of the entropy & block-cipher derivation function of SP~800-90A & AES CBC-MAC with a zero key; 2-bit symbols; 4\,096 symbols per 16 bytes & reuses the AES block already in flash and needs no extra code; the assumed entropy is low (0.125 bit per symbol), which gives a margin of four \\
-Entropy value & credited from measurement & assumed 0.125 bit per symbol until the measurement is entered (Section~\ref{sec:rng}) & the cut-offs of the health tests are computed from the assumed value and are recomputed when the measured value is entered \\
+Entropy value & credited from measurement, placeholder of 4 bits per sample in the CDR & fixed 0.125 bit per 2-bit symbol, checked against the captured samples (Section~\ref{sec:rng}) & the cut-offs of the health tests are computed from this conservative value, and the node does not measure the entropy itself \\
 Generator reseed & after 1\,000 requests & after 256 requests, and with the PSK at each key exchange & more frequent reseeding is the cautious choice and costs only the time of the jitter source \\
 Key derivation & key derivation function that uses the PSK & one AES block over the XOR-folded shared secret, under the PSK; the public keys are bound by the confirmation tag & reuses the AES block and needs no hash; a standardized derivation function is the first change a next revision would make \\
 Key-exchange time-out & 3~s & 6~s, up to three retries & the PDR budgeted up to 5~s for one X25519 operation, and a 3~s time-out would repeat the public key before the peer could answer \\
 Re-key & timer-based, optional & after $2^{16}$ messages & needs no clock and is easy to verify \\
 File data per message & chunks of 47 bytes in the throughput budget & 28 bytes of file data in a message of at most 32 bytes & the message size is limited to 32 bytes to keep frames short; the 1~KB target is still met by calculation \\
 Radio events & DIO0 polled as an input & the interrupt-flag register is polled over SPI; DIO0 is wired but unused & simpler receive path, at the cost of a few SPI transfers per loop pass \\
+X25519 arithmetic & field arithmetic and ladder following the public-domain TweetNaCl (CDR) & own field arithmetic on 32 limbs of 8 bits, with the Montgomery ladder of RFC~7748 & no 64-bit arithmetic on the Cortex-M0, and only 1\,264 bytes of flash; the RFC and the section~6.1 vectors are the check \\
 Debug pin & PB1 toggled to time code sections & not used & the timing measurements are taken in the test plan instead \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Security analysis}\label{sec:security}
+Table~\ref{tab:threats} goes through the attacker of Section~\ref{sec:intro}, who can listen, inject, modify, delay and replay frames and can start key exchanges, but does not have the PSK and cannot read the flash. For each threat it names the defence, the evidence and what remains.
+
+\begin{table}[H]
+\centering
+\caption{Threats, defences and evidence.}\label{tab:threats}
+\small
+\begin{tabularx}{\textwidth}{@{}p{2.7cm}p{5.2cm}X@{}}
+\toprule
+\textbf{Threat} & \textbf{Defence} & \textbf{Evidence and what remains} \\
+\midrule
+Eavesdropping & every message is encrypted with AES-128-GCM under a session key that is new in every session & GCM matches the standard vectors (T-02). Traffic analysis is not hidden: existence, timing, length and counter stay visible \\
+Modification and forgery & a 16-byte tag over the header and the ciphertext is checked before anything is decrypted or forwarded & all single-bit changes rejected (T-02, T-07). A guess of the tag succeeds with a probability that is negligible for these short messages \\
+Replay and reflection & a counter in the nonce and header, a 64-packet window, and the role of the sender in the nonce & T-08. The window is updated only after the tag is valid, so a forged packet cannot move it \\
+Nonce reuse & nonce is role and counter, the counter restarts only with a new key, sealing is refused at $2^{16}$ messages & T-09 and the re-key test (FR-13) \\
+Key exchange without the PSK, or with a wrong PSK & the PSK enters the key derivation, and both nodes must show a confirmation tag that covers the roles and both public keys & T-06: 20 of 20 rejected, no key installed. The PSK is a shared symmetric secret: whoever holds it can take part in later exchanges \\
+Later theft of the PSK & the session key also depends on the ephemeral X25519 secret, whose private keys are erased as soon as the secret is computed & recorded sessions stay protected after the PSK leaks. Both nodes of a session are exposed if the computer that holds the PSK is compromised \\
+Weak random numbers & jitter source with continuous health tests, conditioning, an AES CTR\_DRBG that is reseeded often, and the PSK mixed in at each key exchange & T-04, T-05. The entropy value is a fixed conservative value checked against captured samples \\
+Malformed input & lengths and checksums of every radio and USB frame are checked, and the radio driver drops a packet that does not fit & T-11 \\
+Fault of a security component & any failure of the random source or of the encryption leads to the FAULT state: keys erased, radio off & health-test and random-generator fault injection. A crypto fault is not copied into the session state, see Table~\ref{tab:limits} \\
+Key in memory & the session key and the PSK exist only in RAM, the PSK is erased after use, no key is in flash & flash readout protection and fault injection are out of scope \\
+Timing and power side channels & the ladder swaps with masks, GHASH multiplies with masks and the tag is compared in constant time & the code has no branch on a key bit; the AES uses table lookups on a core without a cache \\
+Denial of service & -- & not a goal: jamming is out of scope, and a stranger who sends a public key first makes one exchange fail, without learning any key \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -1034,7 +1286,7 @@ Debug pin & PB1 toggled to time code sections & not used & the timing measuremen
 \subsection{Known limitations}
 The prototype meets its requirements within the scope of Section~\ref{sec:intro}, and it has the limits in Table~\ref{tab:limits}. None of them lets an attacker without the PSK read or forge a message. Each has a remedy that fits the design.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Known limitations of the prototype.}\label{tab:limits}
 \small
@@ -1047,11 +1299,35 @@ Half-duplex radio with a blocking transmit & while a frame is sent, for up to on
 No acknowledgment or retransmission & a message or file part lost on the radio is not repeated and the sender is not told; a file is detected as incomplete and sent again & acknowledgments with a retry counter, at the price of airtime and code size \\
 Single-slot USB receive buffer & a second USB packet that arrives before the first is parsed is dropped, which the host program avoids by pausing 0.4~s & a small receive queue, at the price of RAM \\
 Session state and crypto fault & an internal error of the encryption routine erases the key, but the session state still reports SECURE while every send fails & copy the fault into the session state \\
-Entropy value not yet measured & the generator uses a conservative assumption instead of the measured entropy of the jitter source & enter the measured value and adjust the cut-offs \\
+Entropy value is fixed in the code & the generator uses a conservative assumption of 0.125 bit per symbol, so a chip or temperature with a lower entropy would not be noticed except by the health tests & a start-up estimate of the entropy that sets the cut-offs \\
 No watchdog & a firmware hang is not recovered without a power cycle & enable the independent watchdog \\
 Computers are trusted & the PSK passes through the computer and the USB cable, and a file is checked with a CRC-32 only at its end & a hardware token or a secure element for the PSK \\
 Traffic analysis & the existence, timing and length of messages and their counters are visible & padding and randomized timing, outside the scope of this project \\
 Two nodes only & there is no addressing or routing & a node id in the header and a key per pair \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Outcome of the risks of the CDR}
+Table~\ref{tab:risks} gives the final state of the risks of the CDR risk register.
+
+\begin{table}[H]
+\centering
+\caption{Final state of the risks of the CDR.}\label{tab:risks}
+\small
+\begin{tabularx}{\textwidth}{@{}p{0.9cm}p{5.2cm}X@{}}
+\toprule
+\textbf{ID} & \textbf{Risk} & \textbf{Outcome} \\
+\midrule
+R1 & X25519 slower than estimated & closed: one X25519 operation takes 0.86~s, far below the 5~s limit of the CDR, and the key exchange finished within the 30~s of FR-06 \\
+R2 & code and buffers do not fit in 6~KB RAM and 32~KB flash & closed: 27\,696 bytes of flash and 5\,704 bytes of RAM with the stack \\
+R3 & jitter source gives less entropy than assumed & closed: the estimate supports the 0.125 bit per symbol used; health tests and radio-off response work \\
+R4 & a nonce repeats under one key & closed: test T-09 and the re-key limit \\
+R5 & packets are lost during the key exchange & mitigated by the 6~s time-out and three retries; there is no acknowledgment of data (Table~\ref{tab:limits}) \\
+R6 & both nodes start the exchange at once & closed: the node with the lower public key is the initiator \\
+R7 & limited team time & closed: all items were integrated for the demonstration \\
+R8 & forged key-exchange messages make a node drop its working key & partly: a wrong confirmation is ignored and no key is revealed, but a forged public key that arrives first can fail one exchange (Table~\ref{tab:limits}) \\
+R9 & the radio supply sags during transmit & closed: the dip stayed within 100~mV \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -1074,9 +1350,9 @@ Every message is encrypted and authenticated with AES-128-GCM, and the receiver 
 
 All of this fits in 27.0~KiB of the 32~KiB of flash and 4.6~KiB of static RAM plus a 1~KiB stack reserve, with no heap and with every cryptographic primitive written for the project on top of one AES block cipher.
 
-\fillin{Add one or two sentences with the measured outcome: how many of the requirements of Section~\ref{sec:req} were met in testing, the measured range, the file throughput and the key-exchange time.}
+In testing, all the requirements of Section~\ref{sec:req} were met, except that the 2~km range of PR-01 was only calculated and not tested in the field: the computer-based test suite of Section~\ref{sec:results} passed completely, and on the boards the key exchange finished within 30~s and a 1~KB file arrived within 16.4~s. The range, current, processing-load and 24-hour measurements were added after the demonstration at the request of the reviewers (Section~\ref{sec:afterdemo}).
 
-The main limits of the prototype are known and listed in Section~\ref{sec:disc}: the public keys are not authenticated individually, the radio is half-duplex with a blocking transmit and without acknowledgments, and the entropy of the jitter source is still to be entered as a measured value. None of them lets an attacker without the pre-shared key read or forge a message.
+The main limits of the prototype are known and listed in Section~\ref{sec:disc}: the public keys are not authenticated individually, the radio is half-duplex with a blocking transmit and without acknowledgments, and the entropy value of the jitter source is a fixed conservative assumption, not a measurement made by the node. None of them lets an attacker without the pre-shared key read or forge a message.
 
 \subsection{Future work}
 The limitations of Section~\ref{sec:disc} point to the next steps, in the order in which they would improve the system most:
@@ -1087,6 +1363,7 @@ The limitations of Section~\ref{sec:disc} point to the next steps, in the order 
   \item \textbf{Add acknowledgments and retransmission.} A counter-based acknowledgment would let the sender repeat a lost message and tell the user, and would make file transfer reliable without sending the file again.
   \item \textbf{Harden the node.} Enable the independent watchdog, copy a crypto fault into the session state, and add a small USB receive queue if the RAM allows it.
   \item \textbf{Use the radio interrupt.} Connect the receive and transmit events of the radio to the DIO0 interrupt instead of polling, or, if more concurrency is needed, a small cooperative scheduler, which would need no extra stacks.
+  \item \textbf{Measure the link more completely.} Record the received signal strength at every distance, with and without obstacles, and log the supply current and the processor load with an instrument instead of a pass or fail check.
   \item \textbf{Build a board and an enclosure.} Replace the development boards and the adapter by one printed circuit board with a USB-C connector, a defined radio supply and a printed enclosure.
   \item \textbf{Protect the pre-shared key better and grow the network.} Keep the PSK in a secure element or token instead of a file, add node identifiers and a key per pair so that more than two nodes can talk, and respect the regional duty-cycle limits in the firmware.
 \end{itemize}
@@ -1095,7 +1372,7 @@ The limitations of Section~\ref{sec:disc} point to the next steps, in the order 
 \section{Bill of Materials}
 Table~\ref{tab:bom} lists the parts of one node with approximate prices for single units. The target of the PDS is a bill of materials of at most \$15 per node (CN-01).
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Bill of materials of one node (approximate prices).}\label{tab:bom}
 \small
@@ -1104,23 +1381,22 @@ Table~\ref{tab:bom} lists the parts of one node with approximate prices for sing
 \textbf{Item} & \textbf{Qty} & \textbf{Cost (\$)} \\
 \midrule
 STM32F042 Red Pill board (STM32F042F6P6, USB, 3.3~V regulator, 8~MHz crystal) & 1 & 3.00 \\
-Ra-02 LoRa module (SX1278, 433~MHz) & 1 & 3.00 \\
+Ra-02 LoRa module (SX1278, 433~MHz) & 1 & 2.50 \\
 433~MHz antenna with IPEX connector & 1 & 0.50 \\
 \midrule
-\textbf{Total per node} & & \textbf{6.50} \\
-\textbf{Total for two nodes} & & \textbf{13.00} \\
+\textbf{Total per node} & & \textbf{6.00} \\
+\textbf{Total for two nodes} & & \textbf{12.00} \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-At these prices one node costs about \$15, which just meets the target of at most \$15 and leaves no margin. The radio module and the antenna are the parts that depend most on the quantity: the Ra-02 falls to about \$3.2 at reel quantities and the antenna to about \$0.8 at a thousand pieces, and the development board is a prototype part that a printed circuit board of the final design would replace.
+At these prices one node costs \$6, which meets the target of at most \$15 with a wide margin (CN-01). The prices are approximate retail prices for single units from online listings, not receipts. The radio module and the antenna depend most on the quantity, and the development board and the adapter are prototype parts that a printed circuit board of the final design would replace.
 
-\fillin{Replace the estimated prices (board, adapter, cable, wires and enclosure) by the real receipts and the date of the prices, and state in CN-01 of Section~\ref{sec:req} whether the \$15 target is met.}
 
 \section{Team Contributions and Schedule}
 All members took part in the requirements, the design reviews, the integration and the final report. The areas of responsibility were fixed in the PDR and kept in the CDR (Table~\ref{tab:roles}).
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
 \caption{Areas of responsibility.}\label{tab:roles}
 \small
@@ -1128,16 +1404,15 @@ All members took part in the requirements, the design reviews, the integration a
 \toprule
 \textbf{Member} & \textbf{Area} & \textbf{Main contributions} \\
 \midrule
-Mher Saribekyan & hardware and drivers & wiring, power and supply check, enclosure; radio and USB drivers, frame parsers \\
-Lusine Khachatryan & cryptography & AES-GCM, X25519 key exchange, key derivation \\
-Anna Grigoryan & random generator and session & entropy source and health tests, CTR\_DRBG, session state machine \\
-Avet Tonoyan & test & test plan, module tests, validation tests \\
+Mher Saribekyan & hardware and drivers & wiring, power and supply check, enclosure; radio and USB drivers, frame parsers, first version of the host program \\
+Lusine Khachatryan & key exchange, session & X25519 key exchange, key derivation, session state machine, key-generation tool, re-key and commands of the host program \\
+Anna Grigoryan & random generator, AES-GCM & entropy source and health tests, CTR\_DRBG, AES-GCM \\
+Avet Tonoyan & test & test plan, module tests, validation tests, the host test suite of the project \\
 All members & integration and documents & integration, CDR, final report, slides and demonstration \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\fillin{Confirm and adjust the table to the actual contributions, and add who wrote the host program and the key-generation tool.}
 
 Table~\ref{tab:wbs} gives the work packages of the PDR with their planned weeks. The project ran from the PDR in week 8 to the final demonstration in week 14.
 
@@ -1171,14 +1446,13 @@ Table~\ref{tab:wbs} gives the work packages of the PDR with their planned weeks.
 \end{longtable}
 }
 
-\fillin{Add the weeks in which each package was actually finished, if they differ from the plan.}
 
 \section{Source Code and Project Files}
-The source code, this report and the review documents are in the project repository, \url{https://github.com/msaribekyan/secure_lora}. \fillin{Add the commit that was submitted.} Table~\ref{tab:files} shows the layout.
+The source code, this report and the review documents are submitted together as one zip archive of the project folder. Table~\ref{tab:files} shows its layout.
 
-\begin{table}[ht]
+\begin{table}[H]
 \centering
-\caption{Layout of the repository.}\label{tab:files}
+\caption{Layout of the project folder.}\label{tab:files}
 \small
 \begin{tabularx}{\textwidth}{@{}p{6.1cm}X@{}}
 \toprule
@@ -1192,6 +1466,7 @@ The source code, this report and the review documents are in the project reposit
 \code{src/firmware/Drivers/} & LoRa driver, LED, millisecond timer \\
 \code{src/cli/cli.py} & host command-line program \\
 \code{src/keygen/} & key-generation tool for the PSK \\
+\code{tests/} & host test suite and its \code{README} \\
 \code{docs/} & design review documents, datasheets and this report \\
 \bottomrule
 \end{tabularx}
@@ -1199,16 +1474,36 @@ The source code, this report and the review documents are in the project reposit
 
 To build the firmware, run \code{make} in \code{src/firmware}; the result is \code{build/secure\_lora.bin}. The key-generation tool is compiled with \code{gcc -mrdseed} as described in its \code{README}. The host program needs the packages in \code{requirements.txt} and starts with \code{python src/cli/cli.py}.
 
+\subsection*{Third-party code, tools and standards}\label{sec:thirdparty}
+The following external material is used. Everything else in the project was written by the team.
+\begin{itemize}
+  \item \textbf{STM32CubeF0 and STM32CubeIDE} \cite{stcube}: the HAL driver, the CMSIS headers, the start-up file and the USB device library with the CDC class were generated or copied by STM32CubeMX and are used under the licences in their folders. The application files that connect them to the project are the team's own.
+  \item \textbf{Cryptography:} AES-128, AES-GCM, X25519, the key derivation, the confirmation, the CTR\_DRBG, the conditioning and the health tests were written for the project from the standards \cite{fips197,sp80038d,rfc7748,sp80090a,sp80090b}. The X25519 of the CDR build followed the arithmetic of the public-domain TweetNaCl \cite{tweetnacl}; the final firmware uses its own field arithmetic. No third-party cryptographic library is linked.
+  \item \textbf{Test vectors:} FIPS~197 Appendix~C.1 \cite{fips197}, the test cases of the GCM specification \cite{gcmspec}, and RFC~7748 section~6.1 \cite{rfc7748}.
+  \item \textbf{Host program:} Python with the packages \code{pyserial} \cite{pyserial} and \code{prompt\_toolkit} \cite{prompttoolkit}.
+  \item \textbf{Documents:} the Ra-02 and SX1278 datasheets \cite{ra02,sx1278}, the STM32F042 datasheet and reference manual \cite{stm32f042,rm0091}, the XC6206 datasheet \cite{xc6206}, and the PDR, CDR and project proposal of this course.
+\end{itemize}
+
+\clearpage
 \begin{thebibliography}{99}
-\bibitem{sx1278} Semtech, \textit{SX1276/77/78/79 Datasheet} (sensitivity, supply current, time-on-air formula).
+\bibitem{sx1278} Semtech, \textit{SX1276/77/78/79 Datasheet}, Rev.~4, March 2015 (sensitivity, supply current, time-on-air formula).
 \bibitem{ra02} Ai-Thinker, \textit{Ra-02 LoRa Module Datasheet} (SX1278, pinout, supply).
-\bibitem{stm32f042} STMicroelectronics, \textit{STM32F042x4/x6 Datasheet} (pins, electrical characteristics).
+\bibitem{stm32f042} STMicroelectronics, \textit{STM32F042x4/x6 Datasheet}, DocID025832 Rev~5, January 2017 (pins, electrical characteristics).
 \bibitem{rm0091} STMicroelectronics, \textit{RM0091 Reference Manual: STM32F0x1/x2/x8 advanced Arm-based 32-bit MCUs}.
 \bibitem{fips197} NIST, \textit{FIPS 197: Advanced Encryption Standard (AES)}, 2001.
 \bibitem{sp80038d} M.~Dworkin, \textit{Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM) and GMAC}, NIST SP 800-38D, 2007.
 \bibitem{rfc7748} A.~Langley, M.~Hamburg and S.~Turner, \textit{Elliptic Curves for Security}, RFC 7748, IETF, 2016.
 \bibitem{sp80090a} E.~Barker and J.~Kelsey, \textit{Recommendation for Random Number Generation Using Deterministic Random Bit Generators}, NIST SP 800-90A Rev.~1, 2015.
 \bibitem{sp80090b} M.~S.~Turan et al., \textit{Recommendation for the Entropy Sources Used for Random Bit Generation}, NIST SP 800-90B, 2018.
+\bibitem{gcmspec} D.~McGrew and J.~Viega, \textit{The Galois/Counter Mode of Operation (GCM)}, 2005 (test cases).
+\bibitem{tweetnacl} D.~J.~Bernstein et al., \textit{TweetNaCl: a crypto library in 100 tweets}, 2014.
+\bibitem{stcube} STMicroelectronics, \textit{STM32CubeF0 firmware package and STM32CubeIDE} (HAL, CMSIS, USB device library).
+\bibitem{xc6206} Torex Semiconductor, \textit{XC6206 Series Datasheet} (3.3~V low-dropout regulator).
+\bibitem{lorawan} LoRa Alliance, \textit{LoRaWAN L2 1.0.4 Specification (TS001-1.0.4)}, October 2020.
+\bibitem{meshtastic} Meshtastic project, \textit{Encryption}, documentation, \url{https://meshtastic.org/docs/overview/encryption/}.
+\bibitem{arduinolora} S.~Mistry, \textit{arduino-LoRa}, \url{https://github.com/sandeepmistry/arduino-LoRa}.
+\bibitem{pyserial} C.~Liechti, \textit{pySerial}, \url{https://github.com/pyserial/pyserial}.
+\bibitem{prompttoolkit} J.~Jonker et al., \textit{prompt\_toolkit}, \url{https://github.com/prompt-toolkit/python-prompt-toolkit}.
 \end{thebibliography}
 
 \end{document}

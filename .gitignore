@@ -60,3 +60,4 @@ src/firmware/build/
 aes_key.bin
 __pycache__/
 received_*
+docs/

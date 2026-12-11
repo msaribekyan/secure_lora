@@ -203,7 +203,7 @@ static void radio_parse_data(uint8_t *data, uint8_t length)
 			frame = parser_get_frame();
 			if (rx_queue_count != RX_QUEUE_SIZE)
 			{
-				rx_queue[rx_queue_tail] = *frame; // TODO: better copy
+				rx_queue[rx_queue_tail] = *frame; 
 				rx_queue_tail = (rx_queue_tail + 1) % RX_QUEUE_SIZE;
 				rx_queue_count++;
 			}
